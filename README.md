@@ -5,6 +5,7 @@
 - [01 — Dataset EDA](notebooks/01_dataset_eda.ipynb) · metapodaci, pacijenti, klase i integritet veza.
 - [02 — Image EDA](notebooks/02_image_eda.ipynb) · tehnička merenja za sve jednoznačno indeksirane slike i galerije.
 - [03 — Fracture EDA](notebooks/03_fracture_eda.ipynb) · učestalost, geometrija, lokalni kontrast i pregled originalnih anotacija.
+- [04 — Priprema podataka](notebooks/04_data_preparation.ipynb) · fracture ID 0, podela po pacijentima 70/15/15 i konverzija u 8 bita.
 
 ```powershell
 .\.venv\Scripts\Activate.ps1
@@ -21,6 +22,27 @@ Prvi prolaz obrađuje slike iterativno i upisuje završene serije u `results/cac
 Ponovno izvršavanje nastavlja od nedostajućih serija i koristi validne rezultate.
 Podešavanja su u `src/wrist_fracture/data/eda_settings.py`. Detalji metode i pokrivenosti
 su u [Dataset EDA vodiču](docs/eda.md) i [Image i Fracture EDA vodiču](docs/image_eda.md).
+
+## Priprema YOLO dataseta — faza 3
+
+Izvršite `notebooks/04_data_preparation.ipynb` redom ili, iz korena projekta:
+
+```powershell
+.venv\Scripts\python.exe scripts/execute_preparation_notebook.py
+```
+
+Notebook zadržava sve slike, izdvaja validne i jedinstvene `fracture` okvire
+kao klasu 0 i čuva odvojene pacijente uz seed 42. Izvoz je u
+`data/processed/grazpedwri-dx-fracture/`, uz `data.yaml`, manifest i izveštaj
+validacije. Originali ostaju nepromenjeni. Recept i kontrolni otisci omogućavaju
+nastavak obrade i proveru već završenih slika. Detalji skaliranja, provera,
+ponovnog izvršavanja i ograničenja nalaze se u
+[vodiču za pripremu podataka](docs/data_preparation.md).
+
+Trening nije pokrenut. Budući trening koristi `imgsz=640`, bez dodatne offline
+obrade. `configs/experiments/no_augmentation.yaml` sadrži eksplicitno isključene
+augmentacije za početne eksperimente; podrazumevane augmentacije Ultralytics-a
+ne treba ostaviti uključene. Augmentacije pripadaju poslednjem eksperimentu.
 
 ## Akvizicija podataka
 
