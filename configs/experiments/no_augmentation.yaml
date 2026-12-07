@@ -1,8 +1,4 @@
-# Arguments for a future Ultralytics detection model.train call; no training here.
-# Merge explicitly into the eventual runner, which does not exist yet.
-imgsz: 640
-seed: 42
-deterministic: true
+# Runner dodatno isključuje i instalirani Albumentations na svim platformama.
 hsv_h: 0.0
 hsv_s: 0.0
 hsv_v: 0.0

@@ -1,6 +1,6 @@
-# Planning template only. No training runner consumes this file yet.
-schema_version: 1
-status: planned
+# Parametri su u training.yaml; mreže pretrage u search.yaml.
+schema_version: 2
+status: infrastructure_ready
 models: [yolo11s.pt, yolo11m.pt, yolo11l.pt]
 dataset:
   article_id: 14825193
@@ -9,15 +9,15 @@ dataset:
   yolo_yaml: data/processed/grazpedwri-dx-fracture/data.yaml
   split_manifest: data/processed/grazpedwri-dx-fracture/manifest.csv
   split_unit: patient
-  train_fractions: [0.25, 0.5, 0.75, 1.0]  # Proposed, not finalized.
+  patient_counts: [1066, 2132, 3198, 4264]
 seeds: [42]  # Pilot seed; add independent repetitions for final comparisons.
 training:
   pretrained: true
-  epochs: null
+  epochs: 100
   imgsz: 640
-  batch: null
-  optimizer: null
-  learning_rate: null
+  batch: 16
+  optimizer: SGD
+  learning_rate: 0.01
   device: null
   deterministic: true
 output_root: results

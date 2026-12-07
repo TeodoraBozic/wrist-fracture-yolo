@@ -33,3 +33,4 @@ htmlcov/
 *.tflite
 .env.*
 !.env.example
+experiments/vendor-check/

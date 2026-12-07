@@ -1,0 +1,32 @@
+# Zajednički uslovi: batch promeniti za celu uporednu grupu, nikada automatski.
+epochs: 100
+patience: 20
+seed: 42
+batch: 16
+imgsz: 640
+optimizer: SGD
+lr0: 0.01
+lrf: 0.01
+cos_lr: false
+momentum: 0.937
+weight_decay: 0.0005
+warmup_epochs: 3
+warmup_momentum: 0.8
+warmup_bias_lr: 0.1
+box: 7.5
+cls: 0.5
+dfl: 1.5
+nbs: 64
+pretrained: true
+deterministic: true
+amp: true
+rect: false
+multi_scale: false
+workers: 2
+cache: false
+save: true
+save_period: -1 #da se ne cuvaju svi samo last i best!
+plots: true
+val: true
+close_mosaic: 0
+#treba videti da li cuvati samo last.pt i best.pt

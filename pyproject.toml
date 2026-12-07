@@ -11,6 +11,15 @@ requires-python = ">=3.11"
 dependencies = ["requests>=2.32,<3", "Pillow>=10.4,<13"]
 
 [project.optional-dependencies]
+training = [
+    "ultralytics==8.3.221",
+    "torch==2.9.0",
+    "torchvision==0.24.0",
+    "numpy==2.2.6",
+    "pandas==2.2.3",
+    "PyYAML==6.0.2",
+    "psutil==7.1.2",
+]
 eda = [
     "pandas>=2.2,<4",
     "numpy>=1.26,<3",

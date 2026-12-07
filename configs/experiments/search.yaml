@@ -1,0 +1,21 @@
+# Svaki korak zahteva završene prethodne kandidate na validacionom skupu.
+models: [yolo11s.pt, yolo11m.pt, yolo11l.pt]
+patient_counts: {D25: 1066, D50: 2132, D75: 3198, D100: 4264}
+resolutions: [640, 960, 1280]
+D1:
+  SGD: [0.01, 0.005, 0.001]
+  AdamW: [0.001, 0.0005, 0.0001]
+D2:
+  lrf: [0.1, 0.01, 0.001]
+  cos_lr: [true, false]
+D3:
+  weight_decay: [0.0001, 0.0005, 0.001]
+D4:
+  box: [7.5, 10.0]
+augmentation:
+  degrees: 10.0
+  translate: 0.05
+  scale: 0.10
+  fliplr: 0.5
+  hsv_v: 0.15
+optional_seeds: [123, 2026]
