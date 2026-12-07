@@ -56,7 +56,7 @@ def initial_plan(config_root: Path, dataset_id: str, *, batch=16) -> dict[str, l
 
 
 def select_best(candidates: list[dict], registry: pd.DataFrame) -> dict:
-    """Svi kandidati moraju biti završeni; mAP, F1 pa Recall rešavaju izjednačenje."""
+   #svi kandidati zavrseni moraju da budu i map je kriterijum a poslee toga recall i f1
     if not candidates:
         raise ValueError('Nema kandidata.')
     if registry.empty or 'id' not in registry:

@@ -1,5 +1,3 @@
-"""Sekvencijalno izvršavanje, nastavak i prenosiva evidencija eksperimenata."""
-
 from contextlib import contextmanager
 from datetime import datetime, timezone
 import json
@@ -14,7 +12,7 @@ from .configuration import ULTRALYTICS_VERSION, configuration_id
 from .environment import hardware_info
 from .datasets import validate_dataset_binding
 
-
+#sekvencijalno izvrsavanje treninga definisanih u prethodnom folderu
 def write_json(path: Path, value: dict) -> None:
     """Zamena cele datoteke sprečava polovičan zapis pri prekidu notebooka."""
     temporary = path.with_suffix('.tmp')
