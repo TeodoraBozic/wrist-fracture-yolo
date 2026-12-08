@@ -90,6 +90,17 @@ ako promeniš dataset. Ne poredi se automatski sa odvojenim direktorijumom.
 Centralni ZIP indeks (veličine i CRC32) čita se pri svakom pozivu; proverava
 se sadržaj lokalnih fajlova, pa važeća kopija ne zahteva prenos arhive.
 CRC32 proverava slučajnu korupciju, nije kriptografski dokaz autentičnosti.
+Pre prenosa se manifest unutar ZIP-a poredi sa njegovim centralnim indeksom.
+Neusaglašenost manifesta, nedostajući članovi ili dodatni fajlovi unutar
+`images/` i `labels/` prijavljuju se odmah, bez prenosa cele arhive. Prateći
+izveštaji van tih direktorijuma dozvoljeni su i proveravaju se kao svi ostali
+članovi; ukupan broj ZIP fajlova ne mora biti dvostruki broj redova manifesta.
+Za greške se prikazuju izvorna i lokalna putanja, broj očekivanih/pronađenih
+fajlova i do deset primera nedostajućih/dodatnih putanja. Odstupanje veličine
+navodi obe veličine u bajtovima, a odstupanje sadržaja obe CRC32/SHA-256 sume.
+Greške CSV zaglavlja/zapisa zadržavaju kolone, vrednosti i broj zapisa.
+`_matches` pri ponovnoj upotrebi ispisuje uzrok odbijanja; neuspeh provere nove
+kopije podiže izuzetak sa istim uzrokom i lancem izvornog izuzetka.
 Za novu kopiju arhiva se prenosi kao jedan fajl, zatim lokalno raspakuje i
 proverava. Neispravne i nebezbedne ZIP putanje se odbijaju. Poruke prikazuju
 napredak prenosa/raspakivanja/provere, trajanje prenosa i ukupno vreme.

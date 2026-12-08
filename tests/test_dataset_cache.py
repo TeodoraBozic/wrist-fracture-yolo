@@ -9,10 +9,12 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 from zipfile import ZipFile
+import zlib
 
 from PIL import Image
 
 from wrist_fracture.experiments.environment import prepare_paths
+from wrist_fracture.experiments.dataset_cache import _matches, _validate_copy, _zip_index
 
 
 class DatasetCacheTests(unittest.TestCase):
@@ -125,6 +127,111 @@ class DatasetCacheTests(unittest.TestCase):
                 self.prepare()
         self.assertFalse(self.local.exists())
         self.assertEqual(list(self.root.glob('.local-*')), [])
+
+    def test_zip_metadata_outside_images_is_valid_and_retained(self):
+        # Broj ZIP članova ne mora biti tačno dvostruki broj redova manifesta.
+        for number in range(27):
+            (self.source / f'report-{number}.json').write_text('{}')
+        archive = self.archive()
+        self.prepare(archive)
+        self.assertTrue(_matches(self.local, _zip_index(archive), True))
+        self.assertEqual((self.local / 'report-26.json').read_text(), '{}')
+
+    def test_zip_extra_image_directory_file_reports_exact_member_before_transfer(self):
+        extra = self.source / 'images/train/.DS_Store'
+        extra.write_bytes(b'metadata')
+        archive = self.archive()
+        with patch('wrist_fracture.experiments.dataset_cache.TemporaryDirectory', side_effect=AssertionError('No transfer')):
+            with self.assertRaises(ValueError) as raised:
+                self.prepare(archive)
+        message = str(raised.exception)
+        self.assertIn('Skup slika/anotacija', message)
+        self.assertIn('dodatno=1', message)
+        self.assertIn('images/train/.DS_Store', message)
+        self.assertIn(str(archive), message)
+        self.assertFalse(self.local.exists())
+
+    def test_zip_missing_manifest_member_is_reported_before_transfer(self):
+        (self.source / 'labels/train/image0.txt').unlink()
+        archive = self.archive()
+        with self.assertRaises(FileNotFoundError) as raised:
+            self.prepare(archive)
+        self.assertIn('labels/train/image0.txt', str(raised.exception))
+        self.assertIn('nedostaje=1', str(raised.exception))
+        self.assertIn(str(archive), str(raised.exception))
+
+    def test_invalid_manifest_header_and_split_have_context(self):
+        manifest = self.source / 'manifest.csv'
+        original = manifest.read_text()
+        manifest.write_text(original.replace('filestem,split,', 'filename,split,'))
+        with self.assertRaises(ValueError) as raised:
+            _zip_index(self.archive())
+        self.assertIn('nedostaju kolone', str(raised.exception))
+        self.assertIn('filestem', str(raised.exception))
+        manifest.write_text(original.replace(',train,', ',valid,'))
+        with self.assertRaises(ValueError) as raised:
+            _zip_index(self.archive())
+        self.assertIn("split='valid'", str(raised.exception))
+        self.assertIn('CSV zapis 2', str(raised.exception))
+
+    def test_validation_reports_sizes_and_crc_without_swallowing_reason(self):
+        archive = self.archive()
+        self.prepare(archive)
+        index = _zip_index(archive)
+        member = 'labels/train/image0.txt'
+        path = self.local / member
+        original = path.read_bytes()
+        path.write_bytes(original + b'\n')
+        with self.assertRaises(ValueError) as raised:
+            _validate_copy(self.local, index, True)
+        self.assertIn(str(path), str(raised.exception))
+        self.assertIn(f'očekivano={len(original)} B', str(raised.exception))
+        self.assertIn(f'pronađeno={len(original) + 1} B', str(raised.exception))
+        corrupt = original.replace(b'0.2', b'0.9')
+        path.write_bytes(corrupt)
+        with patch('sys.stdout', new_callable=io.StringIO) as output:
+            self.assertFalse(_matches(self.local, index, True))
+        message = output.getvalue()
+        self.assertIn('CRC32 se razlikuje', message)
+        self.assertIn(str(path), message)
+        self.assertIn(f'očekivano={zlib.crc32(original):08x}', message)
+        self.assertIn(f'pronađeno={zlib.crc32(corrupt):08x}', message)
+
+    def test_validation_reports_missing_and_unexpected_local_paths(self):
+        archive = self.archive()
+        self.prepare(archive)
+        (self.local / 'labels/train/image0.txt').unlink()
+        (self.local / 'unexpected.txt').write_text('extra')
+        with self.assertRaises(ValueError) as raised:
+            _validate_copy(self.local, _zip_index(archive), True)
+        self.assertIn('NEDOSTAJE:', str(raised.exception))
+        self.assertIn('labels/train/image0.txt', str(raised.exception))
+        self.assertIn('DODATNO:', str(raised.exception))
+        self.assertIn('unexpected.txt', str(raised.exception))
+
+    def test_staging_failure_keeps_specific_cause_and_previous_destination(self):
+        self.prepare()
+        original = (self.local / 'labels/train/image0.txt').read_bytes()
+        (self.source / 'labels/train/image0.txt').write_bytes(b'')
+        archive = self.archive()
+        real_extract = ZipFile.extract
+
+        def extract_with_corruption(zipped, member, path=None, pwd=None):
+            result = real_extract(zipped, member, path, pwd)
+            if member == 'labels/train/image0.txt':
+                Path(result).write_bytes(b'corrupted')
+            return result
+
+        with patch.object(ZipFile, 'extract', extract_with_corruption):
+            with self.assertRaises(ValueError) as raised:
+                self.prepare(archive)
+        message = str(raised.exception)
+        self.assertIn('Nova kopija', message)
+        self.assertIn('Veličina se razlikuje', message)
+        self.assertIn('labels/train/image0.txt', message)
+        self.assertIn(str(archive), message)
+        self.assertIsNotNone(raised.exception.__cause__)
+        self.assertEqual((self.local / 'labels/train/image0.txt').read_bytes(), original)
 
 
 if __name__ == '__main__':
