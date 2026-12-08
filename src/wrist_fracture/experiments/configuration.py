@@ -29,8 +29,8 @@ def experiment(model: str, subset: str, dataset_id: str, training: dict, **overr
     parameters.update(overrides)
     if model not in ('yolo11s.pt', 'yolo11m.pt', 'yolo11l.pt'):
         raise ValueError('Očekuju se COCO YOLO11-S/M/L težine.')
-    if parameters['batch'] not in (8, 16):
-        raise ValueError('Izaberi zajednički batch 8 ili 16.')
+    if parameters['batch'] not in (8, 16, 32):
+        raise ValueError('Izaberi zajednički batch 8, 16 ili 32.')
     if not parameters['pretrained'] or not parameters['val']:
         raise ValueError('Pretrained težine i validacija su obavezni.')
     config = {'model': model, 'subset': subset, 'dataset_id': dataset_id, 'train': parameters}
@@ -38,11 +38,12 @@ def experiment(model: str, subset: str, dataset_id: str, training: dict, **overr
     return config
 
 
-def initial_plan(config_root: Path, dataset_id: str, *, batch=16) -> dict[str, list[dict]]:
+def initial_plan(config_root: Path, dataset_id: str, *, batch=None) -> dict[str, list[dict]]:
     """A i C dele referentnu rezoluciju 640; C sadrži samo nove treninge."""
     root = Path(config_root)
     training = load_yaml(root / 'training.yaml') | load_yaml(root / 'no_augmentation.yaml')
-    training['batch'] = batch
+    if batch is not None:
+        training['batch'] = batch
     search = load_yaml(root / 'search.yaml')
     plan = {'A': [], 'B': [], 'C': []}
     for model in search['models']:

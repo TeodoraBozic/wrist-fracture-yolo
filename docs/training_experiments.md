@@ -25,7 +25,7 @@ Postojeći `no_augmentation.yaml` ponovo se koristi; `planned.yaml` je ažuriran
 
 A sadrži tri baseline probe. B dodaje devet proba podskupova. C dodaje šest proba na 960/1280; referentnih 640 preuzima se iz A. D počinje najboljom rezolucijom YOLO11-M iz A+C i sekvencijalno pretražuje optimizer/lr0, lrf/scheduler i weight decay, opciono box. D5 prenosi dobitnu konfiguraciju na S/L. E uparuje najbolju dostupnu konfiguraciju svakog modela sa propisanim augmentacijama. `rect=True` i seed 123/2026 ostaju opcioni.
 
-Batch mora biti zajednički za poređenje; bira se 16 ili 8 pre pokretanja grupe. Nema automatskog OOM pokušaja sa drugim batch-om. Za A–C i sve D kandidate koristi isti batch. E notebook filtrira završene konfiguracije; pri objedinjavanju različitih serija posebno proveri da sve izabrane probe imaju isti batch.
+Batch mora biti zajednički za poređenje; planirana vrednost je 32 za sve modele i proverava se na Tesla T4 GPU-u. Nema automatskog OOM pokušaja sa drugim batch-om. Za A–C i sve D kandidate koristi isti batch. E notebook filtrira završene konfiguracije; pri objedinjavanju različitih serija posebno proveri da sve izabrane probe imaju isti batch.
 
 Podskupovi imaju tačne kvote 1.066/2.132/3.198/4.264 pacijenta. Pohlepni redosled približno balansira broj slika i pozitivnih slika. Kvantitativni pregled je u `subset_report.csv`; to nije tvrdnja o savršenoj stratifikaciji po svim demografskim obeležjima. Ako povezani duplikati obuhvataju više pacijenata, izrada se zaustavlja radi pregleda grupnih kvota. Postojeći `assert_no_leakage` proverava podelu. Validacija i test ne menjaju se između podskupova.
 
@@ -91,3 +91,57 @@ Na stvarnom manifestu potvrđeno je: train 14.229 slika / 4.264 pacijenta, val 3
 Preflight datoteke služe proveri implementacije. Za eksperimente generiši nove liste u odabrani OUTPUT_ROOT kroz notebook 05.
 
 Kompletan trening, stvarni GPU resume i performanse na Colabu/Kaggle-u ostaju za prvo autorizovano izvršavanje. Lokalna provera koristi postojeći Python 3.13/Torch 2.15, pa ne predstavlja integracioni test celog preporučenog Python 3.11/3.12 i Torch 2.9 okruženja. Direktne verzije su fiksirane; tranzitivne zavisnosti i CUDA drajver nisu zaključani univerzalnim lockfile-om.
+
+## Novi zajednicki budzet i pokretanje na Colabu
+
+Zajednicka konfiguracija je `epochs=30`, `patience=7`, `batch=32`,
+`imgsz=640`, `amp=True`, `workers=2`. Ostali parametri, SGD, learning rate,
+seed 42, augmentacije i patient-level podela ostaju nepromenjeni. C zadrzava
+postojecu pretragu rezolucija 960/1280. Nema automatskog smanjivanja batch-a
+izmedju modela; vrednost 32 tek treba proveriti na Tesla T4.
+
+Repozitorijum trenutno generise 18 A-C proba (3 + 9 + 6), uz dodatne D/E
+kandidate, a ne fiksnu listu od 17. Novi budzet vazi za sve generisane probe;
+metodologija i broj kandidata nisu menjani radi dostizanja broja 17.
+
+ID ukljucuje ceo `train` recnik, pa promene epochs/patience/batch daju nove
+ID-jeve bez prepisivanja starih direktorijuma. E filtrira i epochs/patience/batch
+pre izbora kandidata. Stare konfiguracije i checkpoint-e ne prepravljati.
+
+Za prvi eksperiment od pocetka, bez prethodnog checkpoint-a:
+
+1. Na GitHub postavi ovu verziju projekta. U Colabu izaberi Tesla T4 i restartuj
+   sesiju ako je prethodna verzija modula vec uvezena. Koristi nov klon ili
+   prethodno azuriraj postojeci klon; setup namerno ne radi automatski git pull.
+2. Pokreni sekciju 1 notebooka 05 redom: Drive, repozitorijum i zavisnosti.
+   Posle promene biblioteka restartuj sesiju i ponovi sekciju 1.
+3. Pre sekcije 2 postavi nov, prazan direktorijum rezultata na Drive-u:
+   `os.environ['WRIST_RESULTS'] = '/content/drive/MyDrive/fracture-yolo/results/e30-p7-b32-from-scratch-01'`.
+   Proveri da direktorijum ne postoji. Za novi pokusaj koristi novo ime;
+   stare rezultate ne brisi i ne kopiraj njihove checkpoint-e u novu putanju.
+4. U sekciji 2 proveri `DATASET_SOURCE` (pripremljeni dataset sa Drive-a).
+   Za lokalnu kopiju u novoj Colab sesiji postavi `PREPARE_DATA=True`.
+   Ako `/content/wrist-fracture-v1` vec postoji i proveren je, koristi ga kao
+   `DATASET_SOURCE`, postavi `LOCAL_DATASET=None`, pa pripremi putanje.
+   `OUTPUT_ROOT` mora ostati unutar montiranog `/content/drive/MyDrive`.
+5. Pokreni sekciju 3 i proveri prikazane vrednosti 30/7/32 i GPU. U sekciji 4
+   postavi `PREPARE_SUBSETS=True` i generisi liste i dataset identitet.
+6. U sekciji 5 postavi `REGISTER_PLAN=True`, a `EXECUTE_TRAINING=False`, pa
+   registruj novi plan. D/E prekidace ostavi iskljucene.
+7. Za pokretanje samo prvog eksperimenta izvrsi zasebnu celiju:
+
+   ```python
+   first = plan['A'][0]  # YOLO11-S, D100, 640; pocinje od yolo11s.pt COCO tezina
+   assert not (OUTPUT_ROOT / first['id'] / 'train').exists()
+   runner.run(first, execute=True, device=DEVICE)
+   ```
+
+Ovaj poslednji poziv je uputstvo za korisnika; nije izvrsen tokom izmene projekta.
+Checkpoint-i `train/weights/last.pt`, `best.pt`, metrike `train/results.csv`,
+konfiguracija i registar nastaju direktno ispod Drive `OUTPUT_ROOT/<id>/`.
+Ponovni poziv istog `runner.run` posle prekida nastavlja validan `last.pt` sa
+optimizer stanjem i epohom; za potpuno nov pocetak ponovi postupak sa novim
+praznim output direktorijumom. Posle nasilnog prekida ukloni `.runner.lock`
+samo nakon provere da prethodni proces vise ne radi. Prekid pre prvog
+checkpoint-a nema stanje za nastavak. Zavrsetak ili early stopping nije prekid
+za resume; takvi checkpoint-i mogu biti bez optimizer stanja.

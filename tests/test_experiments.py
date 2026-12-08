@@ -11,7 +11,7 @@ import torch
 import yaml
 
 from wrist_fracture.experiments.configuration import (
-    augmentation_pairs, initial_plan, load_yaml, search_stage, select_best, transfer,
+    augmentation_pairs, configuration_id, initial_plan, load_yaml, search_stage, select_best, transfer,
 )
 from wrist_fracture.experiments.datasets import dataset_identity, prepare_subsets, validate_dataset_binding
 from wrist_fracture.experiments.environment import prepare_paths
@@ -51,7 +51,9 @@ class ExperimentTests(unittest.TestCase):
         configs = sum(self.plan.values(), [])
         self.assertEqual(len({config['id'] for config in configs}), 18)
         for config in configs:
-            self.assertEqual(config['train']['batch'], 16)
+            self.assertEqual(config['train']['batch'], 32)
+            self.assertEqual(config['train']['epochs'], 30)
+            self.assertEqual(config['train']['patience'], 7)
             self.assertEqual(config['train']['mosaic'], 0)
         search = load_yaml(CONFIG_ROOT / 'search.yaml')
         best = self.plan['A'][1]
@@ -65,6 +67,32 @@ class ExperimentTests(unittest.TestCase):
         self.assertEqual(pairs[0]['id'], best['id'])
         self.assertEqual(pairs[1]['train']['degrees'], 10)
         self.assertEqual(pairs[1]['train']['cutmix'], 0)
+
+    def test_new_budget_identity_and_inheritance(self):
+        configs = sum(self.plan.values(), [])
+        search = load_yaml(CONFIG_ROOT / 'search.yaml')
+        for stage in ('D1', 'D2', 'D3', 'D4'):
+            configs += search_stage(stage, self.plan['A'][1], search)
+        configs += transfer(self.config)
+        configs += augmentation_pairs(self.plan['A'], search)
+        for config in configs:
+            self.assertEqual(
+                tuple(config['train'][key] for key in ('epochs', 'patience', 'batch', 'amp', 'workers')),
+                (30, 7, 32, True, 2),
+            )
+            previous = deepcopy(config)
+            previous['train'].update(epochs=100, patience=20, batch=16)
+            self.assertNotEqual(config['id'], configuration_id(previous))
+        self.assertEqual(self.config['train']['imgsz'], 640)
+        runner = ExperimentRunner(self.root / 'runs', {})
+        old = deepcopy(self.config)
+        old['train'].update(epochs=100, patience=20, batch=16)
+        old['id'] = configuration_id(old)
+        old_dir = runner.register(old)
+        runner._state(old_dir, {'id': old['id'], 'status': 'completed'})
+        state = runner.run(self.config)
+        self.assertEqual(state['status'], 'pending')
+        self.assertNotEqual(old_dir, runner.root / self.config['id'])
 
     def test_subsets_nested_reproducible_portable(self):
         manifest = self.fixture()
@@ -192,6 +220,18 @@ class ExperimentTests(unittest.TestCase):
         self.assertEqual(relocated['epoch'], 3)
         self.assertEqual(relocated['train_args']['data'], str(self.root / 'new.yaml'))
         self.assertEqual(torch.load(checkpoint, weights_only=False)['train_args']['data'], 'old/data.yaml')
+        for key, old_value in [('epochs', 100), ('patience', 20), ('batch', 16)]:
+            with self.subTest(mismatched_parameter=key):
+                incompatible = deepcopy(saved)
+                incompatible['train_args'][key] = old_value
+                torch.save(incompatible, checkpoint)
+                with self.assertRaisesRegex(ValueError, key):
+                    prepare_resume(checkpoint, self.config, self.root / 'new.yaml', directory)
+        finished = deepcopy(saved)
+        finished['epoch'] = 29
+        torch.save(finished, checkpoint)
+        with self.assertRaises(ValueError):
+            prepare_resume(checkpoint, self.config, self.root / 'new.yaml', directory)
         saved['optimizer'] = None
         torch.save(saved, checkpoint)
         with self.assertRaises(ValueError):

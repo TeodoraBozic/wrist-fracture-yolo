@@ -13,9 +13,12 @@ dataset:
 seeds: [42]  # Pilot seed; add independent repetitions for final comparisons.
 training:
   pretrained: true
-  epochs: 100
+  epochs: 30
+  patience: 7
   imgsz: 640
-  batch: 16
+  batch: 32
+  amp: true
+  workers: 2
   optimizer: SGD
   learning_rate: 0.01
   device: null
