@@ -47,7 +47,58 @@ Lock štiti jedan output_root od istovremenih runner-a. Pri nasilnom gašenju st
 
 Za drugu platformu prenesi ceo direktorijum probe sa CSV istorijom i težinama, ponovo generiši lokalne liste iz istog dataseta, pa pozovi runner. Sam objedinjeni CSV nije dovoljan za nastavak. `merge_registries` objedinjuje CSV datoteke, daje prednost završenim zapisima i odbija konfliktne završene rezultate istog ID-a. Ne pišemo istovremeno u zajednički CSV sa više platformi.
 
-Na Colabu rezultate postavi na montirani Drive, dataset kopiraj u novu `/content` putanju. Kopiranje ne prepisuje postojeću kopiju da se verzije ne bi mešale. Na Kaggle-u privatni Dataset dodaj kroz Add Input; `/kaggle/working` postaje trajan tek uz Save Version/izvoz. Repo i autentifikacija podešavaju se kroz platformu; nema ugrađenih privatnih URL-ova ili tokena.
+Na Colabu rezultate postavi na montirani Drive, a lokalni dataset u `/content`.
+`prepare_paths` proverava postojeću lokalnu kopiju i ponovo je koristi kada je
+kompletna i odgovara izvoru. Nepotpuna ili promenjena kopija priprema se u
+privremenom direktorijumu; tek posle uspešne provere zamenjuje odredište, a
+prethodno odredište ostaje kao `.backup-*`. Prekid kopiranja ne objavljuje
+delimičan dataset i ne menja prethodnu kopiju. Rezervne kopije zauzimaju prostor
+dok ih korisnik ne ukloni. Potreban je prostor za novu kopiju i, za ZIP, arhivu.
+Koristi jedan proces za pripremu iste lokalne putanje.
+
+Provera poredi kompletan spisak fajlova i sadržaj sa izvorom, kao i prisustvo
+svih slika i anotacija iz manifesta. Generisani Ultralytics `*.cache` fajlovi
+nisu deo verzije. Dataset, manifest, YAML, slike, anotacije i podela se ne
+prepravljaju. Ovo proverava vernost kopije pripremljenom izvoru; nije zamena
+za naučnu validaciju izvornog dataseta iz notebooka 04.
+
+Za direktorijum se u susednom `.source-index.json` fajlu keširaju izvorne
+SHA-256 sume i veličine/mtime/ctime svakog fajla. Pri ponavljanju se obilazi
+izvorni spisak; manifest i YAML uvek se čitaju, ostali izvorni fajlovi ponovo
+se čitaju ako su im promenjene metapodatke. Lokalni fajlovi uvek se čitaju i
+proveravaju SHA-256 sumama. Izvor se ne sme menjati tokom pripreme.
+Ako postoji mogućnost promene izvora uz očuvane veličine i vremenske oznake,
+koristi `verify_source=True` (`VERIFY_SOURCE=True` u notebooku) za punu proveru.
+Obilazak mnogo Drive fajlova i dalje može biti spor; ZIP uklanja taj trošak.
+
+Za nove Colab sesije pripremi ZIP jednom, izvan dataset direktorijuma:
+
+```python
+import shutil
+from pathlib import Path
+
+source = Path('/content/drive/MyDrive/fracture-yolo/dataset')
+# Pokrenuti jednom po verziji, nikako pri svakom Run all.
+shutil.make_archive(str(source.parent / 'dataset-v1'), 'zip', root_dir=source)
+```
+
+Zatim u notebooku postavi `DATASET_SOURCE` ili `WRIST_DATASET` na
+`/content/drive/MyDrive/fracture-yolo/dataset-v1.zip`, a `LOCAL_DATASET` ostavi
+na `/content/wrist-fracture-v1`. ZIP mora imati manifest.csv/data.yaml/images/
+labels/ direktno u korenu. ZIP je autoritativni izvor verzije; regeneriši ga
+ako promeniš dataset. Ne poredi se automatski sa odvojenim direktorijumom.
+Centralni ZIP indeks (veličine i CRC32) čita se pri svakom pozivu; proverava
+se sadržaj lokalnih fajlova, pa važeća kopija ne zahteva prenos arhive.
+CRC32 proverava slučajnu korupciju, nije kriptografski dokaz autentičnosti.
+Za novu kopiju arhiva se prenosi kao jedan fajl, zatim lokalno raspakuje i
+proverava. Neispravne i nebezbedne ZIP putanje se odbijaju. Poruke prikazuju
+napredak prenosa/raspakivanja/provere, trajanje prenosa i ukupno vreme.
+
+`PREPARE_DATA=True` sada bezbedno ostaje uključeno i pri Run all; ne pokreće
+trening. U novoj Colab sesiji lokalni disk je prazan, pa je novi prenos potreban.
+Na Kaggle-u privatni Dataset dodaj kroz Add Input; `/kaggle/working` postaje
+trajan tek uz Save Version/izvoz. Repo i autentifikacija podešavaju se kroz
+platformu; nema ugrađenih privatnih URL-ova ili tokena.
 
 ## Metrike i granice tumačenja
 
@@ -120,9 +171,8 @@ Za prvi eksperiment od pocetka, bez prethodnog checkpoint-a:
    Proveri da direktorijum ne postoji. Za novi pokusaj koristi novo ime;
    stare rezultate ne brisi i ne kopiraj njihove checkpoint-e u novu putanju.
 4. U sekciji 2 proveri `DATASET_SOURCE` (pripremljeni dataset sa Drive-a).
-   Za lokalnu kopiju u novoj Colab sesiji postavi `PREPARE_DATA=True`.
-   Ako `/content/wrist-fracture-v1` vec postoji i proveren je, koristi ga kao
-   `DATASET_SOURCE`, postavi `LOCAL_DATASET=None`, pa pripremi putanje.
+   Ostavi `PREPARE_DATA=True`, izvor na Drive-u i lokalnu putanju
+   `/content/wrist-fracture-v1`; postojeća kopija se proverava i ponovo koristi.
    `OUTPUT_ROOT` mora ostati unutar montiranog `/content/drive/MyDrive`.
 5. Pokreni sekciju 3 i proveri prikazane vrednosti 30/7/32 i GPU. U sekciji 4
    postavi `PREPARE_SUBSETS=True` i generisi liste i dataset identitet.

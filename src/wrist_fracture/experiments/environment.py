@@ -4,7 +4,8 @@ from importlib.metadata import PackageNotFoundError, version
 import os
 from pathlib import Path
 import platform
-import shutil
+
+from .dataset_cache import prepare_local_dataset
 
 #prepoznaje gde se projekat izvršava na osnovu sistemskih promenljivih i karakterističnih direktorijuma
 #posto imam 2 opcije kaggle i colab mora da trening bude nezavisan od ta 2 konkretno
@@ -16,24 +17,25 @@ def detect_environment() -> str:
     return 'local'
 
 
-def prepare_paths(dataset_source: Path, output_root: Path, *, local_dataset=None) -> tuple[Path, Path]:
-    """Kopiranje sa Drive-a je eksplicitno; izvorni dataset se nikada ne menja.
+def prepare_paths(dataset_source: Path, output_root: Path, *, local_dataset=None,
+                  verify_source=False) -> tuple[Path, Path]:
+    """Ponovo koristi proverenu lokalnu kopiju; izvorni dataset se ne menja.
+
+    Izvor može biti direktorijum ili ZIP sa manifest.csv/data.yaml u korenu.
+    ZIP zahteva local_dataset i raspakuje se tek posle lokalnog prenosa.
+    verify_source=True ponavlja sve izvorne SHA-256 provere direktorijuma.
 
     Kaggle privatni Dataset treba prethodno dodati notebooku kroz Add Input.
     Izvoz u /kaggle/working opstaje tek kada se sačuva verzija notebooka.
     """
     source = Path(dataset_source).expanduser().resolve()
-    if not (source / 'manifest.csv').is_file() or not (source / 'data.yaml').is_file():
-        raise FileNotFoundError(f'Nedostaje pripremljeni dataset: {source}')
     destination = source
     if local_dataset is not None:
         destination = Path(local_dataset).expanduser().resolve()
         if destination != source:
-            if source in destination.parents or destination in source.parents:
-                raise ValueError('Izvor i lokalna kopija ne smeju biti ugnježđeni.')
-            if destination.exists():
-                raise FileExistsError('Koristi novu lokalnu putanju da izbegneš mešanje verzija.')
-            shutil.copytree(source, destination)
+            destination = prepare_local_dataset(source, destination, verify_source=verify_source)
+    if not (destination / 'manifest.csv').is_file() or not (destination / 'data.yaml').is_file():
+        raise FileNotFoundError(f'Nedostaje pripremljeni dataset direktorijum: {destination}; ZIP zahteva local_dataset.')
     output = Path(output_root).expanduser().resolve()
     output.mkdir(parents=True, exist_ok=True)
     return destination, output
